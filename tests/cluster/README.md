@@ -33,16 +33,19 @@ tests/cluster/run.sh images/output/ubuntu-24.04-nvidia-1-36.qcow2
 7. **Checks** that the cluster manages itself: its providers, Ironic and BMO,
    the hosts adopted by its Ironic, and nothing left in the bootstrap
    cluster.
-8. **`carrack.capm3.scale`**, with the third VM added to the hosts: the
+8. Shrinks the VMs through their memory balloons to what each guest uses,
+   plus headroom (`shrink.txt` in the logs): a host only needs its full 6 GiB
+   while the Ironic agent holds the image in RAM.
+9. **`carrack.capm3.scale`**, with the third VM added to the hosts: the
    cluster enrolls it, and its own Ironic inspects and provisions it as a
-   second worker.
-9. **Checks** of the cluster again, with all three nodes, and of the scaled
-   workers.
-10. Collects logs into `tests/cluster/logs/` ([`logs.yml`](logs.yml)) and tears
+   second worker. Then shrinks the new worker too.
+10. **Checks** of the cluster again, with all three nodes, and of the scaled
+    workers.
+11. Collects logs into `tests/cluster/logs/` ([`logs.yml`](logs.yml)) and tears
     everything down ([`teardown.yml`](teardown.yml)), whatever the outcome.
     `memory.txt` samples the runner's available memory and each VM's, as
     three 6 GiB VMs and kind only fit the 16 GB runner because the VMs don't
-    use all of theirs.
+    use all of theirs, and are shrunk once provisioned.
 
 Each check's docstring is its line in the results table, which also goes to
 the GitHub job summary; the JUnit reports are in the logs.

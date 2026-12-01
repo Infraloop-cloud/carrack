@@ -33,8 +33,9 @@ carrack_test_http_port: 8080
 # The Ironic agent runs from RAM and downloads the qcow2 (about 1.1 GB) into
 # its in-memory /tmp before writing it to disk: 4 GiB runs out of space
 # there. Three 6 GiB VMs and kind add up to more than the runner's 16 GB:
-# QEMU only allocates what a VM uses, and free page reporting (tasks/vm.yml)
-# hands back what a booted node frees, such as the agent's /tmp.
+# QEMU only allocates what a VM uses, free page reporting (tasks/vm.yml)
+# hands back what a booted node frees, and run.sh shrinks the provisioned
+# VMs through their balloons.
 carrack_test_node_memory_mb: 6144
 carrack_test_node_disk_gb: 20
 

@@ -80,6 +80,32 @@ sample_memory() {
     done >> "${LOG_DIR}/memory.txt"
 }
 
+# Shrinks the running VMs (carrack-*) through their balloons to what each
+# guest uses, page cache aside, plus SHRINK_HEADROOM_MB (default 1536), at
+# least 2 GiB. A host only needs its full memory while the Ironic agent
+# holds the image in RAM, so this runs once the hosts are provisioned.
+shrink_vms() {
+    local vm stats actual available usable target
+    for vm in $(sudo virsh --connect qemu:///system list --name --state-running | grep '^carrack-'); do
+        # The guest reports its memory every 2 seconds from now on.
+        sudo virsh --connect qemu:///system dommemstat "${vm}" --period 2 --live > /dev/null
+        sleep 6
+        stats="$(sudo virsh --connect qemu:///system dommemstat "${vm}")"
+        actual="$(awk '$1 == "actual" {print $2}' <<< "${stats}")"
+        available="$(awk '$1 == "available" {print $2}' <<< "${stats}")"
+        usable="$(awk '$1 == "usable" {print $2}' <<< "${stats}")"
+        if [ -z "${actual}" ] || [ -z "${available}" ] || [ -z "${usable}" ]; then
+            echo "${vm}: no balloon statistics, left at its size"
+            continue
+        fi
+        target=$(((available - usable) / 1024 + ${SHRINK_HEADROOM_MB:-1536}))
+        [ "${target}" -ge 2048 ] || target=2048
+        [ "${target}" -le $((actual / 1024)) ] || target=$((actual / 1024))
+        echo "${vm}: $((actual / 1024)) MiB, guest uses $(((available - usable) / 1024)) MiB: shrinking to ${target} MiB"
+        sudo virsh --connect qemu:///system setmem "${vm}" "${target}M" --live
+    done | tee -a "${LOG_DIR}/shrink.txt"
+}
+
 memory_summary() {
     [ -s "${LOG_DIR}/memory.txt" ] || return 0
     sort -t= -k2 -n "${LOG_DIR}/memory.txt" | head -1 | sed 's/^/Lowest available memory (MiB): /'
@@ -148,8 +174,12 @@ playbook carrack.capm3.pivot
 echo "=== Checks after the pivot"
 checks pivot test_pivot.py
 
+echo "=== Shrinking the VMs"
+shrink_vms
+
 echo "=== carrack.capm3.scale"
 playbook carrack.capm3.scale -e carrack_test_scale_out=true
 
 echo "=== Checks after scaling out"
+shrink_vms
 checks scale test_cluster.py test_nodes.py test_pivot.py test_scale.py
