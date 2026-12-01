@@ -102,7 +102,7 @@ shrink_vms() {
         [ "${target}" -ge 2048 ] || target=2048
         [ "${target}" -le $((actual / 1024)) ] || target=$((actual / 1024))
         echo "${vm}: $((actual / 1024)) MiB, guest uses $(((available - usable) / 1024)) MiB: shrinking to ${target} MiB"
-        sudo virsh --connect qemu:///system setmem "${vm}" "${target}M" --live
+        sudo virsh --connect qemu:///system setmem "${vm}" "${target}M" --live > /dev/null
     done | tee -a "${LOG_DIR}/shrink.txt"
 }
 
