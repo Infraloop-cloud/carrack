@@ -44,6 +44,18 @@ jobs:
           enable-cache: true
           cache-dependency-glob: images/uv.lock
 
+      # Ubuntu 26.04's default sudo is sudo-rs, which ignores -E:
+      # diskimage-builder's package-installs runs "sudo -E" and loses
+      # DISTRO_NAME. The original sudo (sudo.ws) keeps the environment.
+      - name: Switch to the original sudo
+        run: |
+          if [ ! -x /usr/bin/sudo.ws ]; then
+            sudo apt-get update
+            sudo apt-get install -y sudo
+          fi
+          sudo update-alternatives --set sudo /usr/bin/sudo.ws
+          sudo --version | head -1
+
       - name: Install build host packages
         run: |
           uv sync --locked --project images
