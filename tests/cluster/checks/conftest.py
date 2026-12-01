@@ -19,7 +19,13 @@ import pytest
 import testinfra
 
 CONFIG = json.loads(Path(os.environ["CARRACK_TEST_CONFIG"]).read_text())
-NODES = [SimpleNamespace(**node) for node in CONFIG["nodes"]]
+# run.sh's stage: datacenter, deploy, pivot or scale. The scale_out hosts are
+# nodes once the cluster has scaled out, and VMs from the start.
+STAGE = os.environ.get("CARRACK_TEST_STAGE", "deploy")
+NODES = [SimpleNamespace(**node) for node in CONFIG["nodes"]
+         if STAGE in ("datacenter", "scale") or not node.get("scale_out")]
+# Where Cluster API manages the cluster: the bootstrap cluster until the pivot.
+MANAGEMENT = CONFIG["bootstrap_kubeconfig"] if STAGE in ("datacenter", "deploy") else CONFIG["cluster_kubeconfig"]
 CONTROL_PLANE = next(node for node in NODES if node.role == "control-plane")
 WORKERS = [node for node in NODES if node.role == "worker"]
 

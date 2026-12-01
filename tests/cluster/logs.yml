@@ -78,7 +78,7 @@
       ansible.builtin.shell: >-
         sudo virsh --connect qemu:///system dumpxml {{ item }} > {{ carrack_test_log_dir }}/{{ item }}.xml 2>&1;
         sudo cat /var/log/libvirt/qemu/{{ item }}-serial.log > {{ carrack_test_log_dir }}/{{ item }}-serial.log 2>&1
-      loop: "{{ capm3_hosts | map(attribute='name') | list }}"
+      loop: "{{ carrack_test_hosts | map(attribute='name') | list }}"
       failed_when: false
       changed_when: false
 

@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# Adding workers to the cluster after the pivot: every worker in capm3_hosts
+# that isn't enrolled yet.
+
+# Inspecting the new hosts, then writing the image and booting it, per host.
+capm3_scale_inspection_timeout: 1800
+capm3_scale_provision_timeout: 1800
+# kubeadm join, then the MachineDeployment available.
+capm3_scale_machine_timeout: 1200

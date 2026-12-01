@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# Adds the workers in capm3_hosts that the cluster doesn't have yet, after
+# carrack.capm3.pivot: the cluster enrolls and provisions them itself.
+#   ansible-playbook carrack.capm3.scale -e @cluster.yml
+# See the collection's README.
+- name: Add workers to a carrack cluster
+  hosts: localhost
+  connection: local
+  gather_facts: true
+  gather_subset: [min]
+  roles:
+    - carrack.capm3.tools
+    - carrack.capm3.scale

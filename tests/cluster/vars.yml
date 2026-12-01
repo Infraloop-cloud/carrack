@@ -32,8 +32,10 @@ carrack_test_http_port: 8080
 
 # The Ironic agent runs from RAM and downloads the qcow2 (about 1.1 GB) into
 # its in-memory /tmp before writing it to disk: 4 GiB runs out of space
-# there. Two 6 GiB VMs and kind fit the 16 GB runner because the hosts are
-# provisioned one after the other.
+# there. Three 6 GiB VMs and kind add up to more than the runner's 16 GB:
+# QEMU only allocates what a VM uses, free page reporting (tasks/vm.yml)
+# hands back what a booted node frees, and run.sh shrinks the provisioned
+# VMs through their balloons.
 carrack_test_node_memory_mb: 6144
 carrack_test_node_disk_gb: 20
 
@@ -61,7 +63,7 @@ capm3_ironic_extra_kernel_params: console=ttyS0
 capm3_kubernetes_version: "{{ carrack_test_kubernetes_version }}"
 capm3_image_url: http://{{ carrack_test_host_ip }}:{{ carrack_test_http_port }}/{{ carrack_test_image | basename }}
 capm3_image_checksum_url: "{{ capm3_image_url }}.sha256"
-capm3_control_plane_endpoint: "{{ (capm3_hosts | selectattr('role', 'eq', 'control-plane') | first).ip }}"
+capm3_control_plane_endpoint: "{{ (carrack_test_hosts | selectattr('role', 'eq', 'control-plane') | first).ip }}"
 # Nothing to wipe on VMs that are destroyed afterwards.
 capm3_automated_cleaning_mode: disabled
 capm3_ssh_authorized_keys:
@@ -70,11 +72,17 @@ capm3_ssh_authorized_keys:
 capm3_host_wait_abort_command: "{{ carrack_test_dir }}/files/host-failed.sh"
 # After the pivot (carrack.capm3.pivot), Ironic runs on the worker.
 capm3_pivot_ironic_host: carrack-worker-0
-capm3_pivot_ironic_ip: "{{ (capm3_hosts | selectattr('name', 'eq', capm3_pivot_ironic_host) | first).ip }}"
+capm3_pivot_ironic_ip: "{{ (carrack_test_hosts | selectattr('name', 'eq', capm3_pivot_ironic_host) | first).ip }}"
+
+# The hosts the collection gets: carrack.capm3.deploy and pivot without the
+# scale_out ones, carrack.capm3.scale (-e carrack_test_scale_out=true) all.
+capm3_hosts: >-
+  {{ carrack_test_hosts if carrack_test_scale_out | default(false) | bool
+  else carrack_test_hosts | rejectattr('scale_out', 'defined') | list }}
 
 # The hosts: libvirt VMs, each with a fixed UUID (its Redfish system ID), MAC
-# and DHCP lease. uuid, ip and vcpus are the test's own fields.
-capm3_hosts:
+# and DHCP lease. uuid, ip, vcpus and scale_out are the test's own fields.
+carrack_test_hosts:
   - name: carrack-cp-0
     role: control-plane
     boot_mac: 52:54:00:ca:7a:20
@@ -104,6 +112,21 @@ capm3_hosts:
     uuid: 2b1f6c3e-0a7d-4c55-9e1a-ca7a00000021
     ip: 192.168.150.21
     vcpus: 2
+  # Added after the pivot, by the cluster itself.
+  - name: carrack-worker-1
+    role: worker
+    boot_mac: 52:54:00:ca:7a:22
+    root_device_hints:
+      deviceName: /dev/vda
+    bmc:
+      address: redfish-virtualmedia+{{ carrack_test_redfish }}/Systems/2b1f6c3e-0a7d-4c55-9e1a-ca7a00000022
+      username: admin
+      password: password
+      disable_certificate_verification: true
+    uuid: 2b1f6c3e-0a7d-4c55-9e1a-ca7a00000022
+    ip: 192.168.150.22
+    vcpus: 2
+    scale_out: true
 
 # --- The checks (checks/) ----------------------------------------------------
 
@@ -129,4 +152,6 @@ carrack_test_config:
   cluster_namespace: "{{ capm3_namespace }}"
   cluster_kubeconfig: "{{ capm3_cluster_kubeconfig }}"
   ssh_config: "{{ carrack_test_ssh_config }}"
-  nodes: "{{ capm3_hosts | map('dict2items') | map('selectattr', 'key', 'in', ['name', 'role', 'uuid', 'ip', 'boot_mac']) | map('items2dict') | list }}"
+  nodes: >-
+    {{ carrack_test_hosts | map('dict2items') | map('selectattr', 'key', 'in', ['name', 'role', 'uuid', 'ip', 'boot_mac', 'scale_out'])
+    | map('items2dict') | list }}

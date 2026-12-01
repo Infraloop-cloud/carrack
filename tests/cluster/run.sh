@@ -59,15 +59,62 @@ playbook() {
         -e "carrack_test_nvidia_fs=${DIB_UBUNTU_NVIDIA_KERNEL_NVIDIA_FS}"
 }
 
-# checks <name> <test files...>: one results table per call.
+# checks <stage> <test files...>: one results table per call. The stage
+# (datacenter, deploy, pivot or scale) tells the checks which nodes to
+# expect and where Cluster API runs.
 checks() {
-    local name="$1"
+    local stage="$1"
     shift
-    (cd "${SCRIPT_DIR}/checks" && pytest --junitxml="${LOG_DIR}/checks-${name}.xml" "$@")
+    (cd "${SCRIPT_DIR}/checks" &&
+        CARRACK_TEST_STAGE="${stage}" pytest --junitxml="${LOG_DIR}/checks-${stage}.xml" "$@")
+}
+
+# The runner's available memory and each VM's resident memory, in MiB,
+# every 15 seconds: does everything fit?
+sample_memory() {
+    while true; do
+        echo "$(date +%T) available=$(awk '/^MemAvailable:/ {print int($2 / 1024)}' /proc/meminfo)" \
+            "$(ps -eo rss=,args= | awk '/[q]emu-system/ && match($0, /guest=[^,]+/) {
+                printf "%s=%d ", substr($0, RSTART + 6, RLENGTH - 6), $1 / 1024 }')"
+        sleep 15
+    done >> "${LOG_DIR}/memory.txt"
+}
+
+# Shrinks the running VMs (carrack-*) through their balloons to what each
+# guest uses, page cache aside, plus SHRINK_HEADROOM_MB (default 1536), at
+# least 2 GiB. A host only needs its full memory while the Ironic agent
+# holds the image in RAM, so this runs once the hosts are provisioned.
+shrink_vms() {
+    local vm stats actual available usable target
+    for vm in $(sudo virsh --connect qemu:///system list --name --state-running | grep '^carrack-'); do
+        # The guest reports its memory every 2 seconds from now on.
+        sudo virsh --connect qemu:///system dommemstat "${vm}" --period 2 --live > /dev/null
+        sleep 6
+        stats="$(sudo virsh --connect qemu:///system dommemstat "${vm}")"
+        actual="$(awk '$1 == "actual" {print $2}' <<< "${stats}")"
+        available="$(awk '$1 == "available" {print $2}' <<< "${stats}")"
+        usable="$(awk '$1 == "usable" {print $2}' <<< "${stats}")"
+        if [ -z "${actual}" ] || [ -z "${available}" ] || [ -z "${usable}" ]; then
+            echo "${vm}: no balloon statistics, left at its size"
+            continue
+        fi
+        target=$(((available - usable) / 1024 + ${SHRINK_HEADROOM_MB:-1536}))
+        [ "${target}" -ge 2048 ] || target=2048
+        [ "${target}" -le $((actual / 1024)) ] || target=$((actual / 1024))
+        echo "${vm}: $((actual / 1024)) MiB, guest uses $(((available - usable) / 1024)) MiB: shrinking to ${target} MiB"
+        sudo virsh --connect qemu:///system setmem "${vm}" "${target}M" --live > /dev/null
+    done | tee -a "${LOG_DIR}/shrink.txt"
+}
+
+memory_summary() {
+    [ -s "${LOG_DIR}/memory.txt" ] || return 0
+    sort -t= -k2 -n "${LOG_DIR}/memory.txt" | head -1 | sed 's/^/Lowest available memory (MiB): /'
 }
 
 on_exit() {
     local rc=$?
+    [ -z "${SAMPLER:-}" ] || kill "${SAMPLER}" 2> /dev/null || true
+    memory_summary || true
     playbook "${SCRIPT_DIR}/logs.yml" > "${LOG_DIR}/logs-playbook.log" 2>&1 || true
     if [ "${KEEP:-0}" = 1 ]; then
         echo "KEEP=1: leaving everything running; clean up with $0 --cleanup"
@@ -106,6 +153,9 @@ IMAGE="$(realpath "$1")"
 setup_venv
 # Leftovers from an earlier KEEP=1 or interrupted run.
 playbook "${SCRIPT_DIR}/teardown.yml" > "${LOG_DIR}/teardown-before.log" 2>&1
+: > "${LOG_DIR}/memory.txt"
+sample_memory &
+SAMPLER=$!
 trap on_exit EXIT
 
 echo "=== The emulated datacenter"
@@ -116,10 +166,20 @@ echo "=== carrack.capm3.deploy"
 playbook carrack.capm3.deploy
 
 echo "=== Checks"
-checks cluster test_bootstrap.py test_metal3.py test_cluster.py test_nodes.py
+checks deploy test_bootstrap.py test_metal3.py test_cluster.py test_nodes.py
 
 echo "=== carrack.capm3.pivot"
 playbook carrack.capm3.pivot
 
 echo "=== Checks after the pivot"
 checks pivot test_pivot.py
+
+echo "=== Shrinking the VMs"
+shrink_vms
+
+echo "=== carrack.capm3.scale"
+playbook carrack.capm3.scale -e carrack_test_scale_out=true
+
+echo "=== Checks after scaling out"
+shrink_vms
+checks scale test_cluster.py test_nodes.py test_pivot.py test_scale.py
