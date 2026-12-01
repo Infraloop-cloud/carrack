@@ -1,10 +1,11 @@
 name: lint
 
 # ShellCheck on every shell script, yamllint on every YAML file, actionlint
-# on the workflows (it also runs ShellCheck on their run: steps) and
-# ansible-lint on the collection and the cluster test's playbooks.
-# Every pull request: linting takes seconds and needs nothing from the
-# heavier image and cluster workflows.
+# on the workflows (it also runs ShellCheck on their run: steps),
+# ansible-lint on the collection and the cluster test's playbooks, and
+# ansible-test sanity on the collection.
+# Every pull request: linting takes minutes at most and needs nothing from
+# the heavier image and cluster workflows.
 on:
   pull_request:
   push:
@@ -89,3 +90,37 @@ jobs:
         run: ansible-lint --offline
         env:
           ANSIBLE_COLLECTIONS_PATH: ${{ runner.temp }}/linters/collections
+
+  # ansible-test's sanity tests on the collection in ansible/: what Galaxy
+  # and Ansible's own collections are held to (module documentation and
+  # arguments, imports, compile, shebangs and more).
+  ansible-test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Harden the runner (Audit all outbound calls)
+        uses: step-security/harden-runner@ccd8616d44fd3846e67624a50d5aad6d37bf2d25 # v2.22.1
+        with:
+          egress-policy: audit
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # ansible-test comes with ansible-core (.github/linters/requirements.txt,
+      # hash-pinned). It only finds a collection at
+      # ansible_collections/<namespace>/<name>.
+      - name: Install ansible-test and lay out the collection
+        run: |
+          python3 -m venv "${RUNNER_TEMP}/venv"
+          "${RUNNER_TEMP}/venv/bin/pip" install -q --require-hashes --no-deps --only-binary :all: \
+            -r .github/linters/requirements.txt
+          echo "${RUNNER_TEMP}/venv/bin" >> "${GITHUB_PATH}"
+          mkdir -p "${RUNNER_TEMP}/ansible_collections/carrack"
+          cp -a ansible "${RUNNER_TEMP}/ansible_collections/carrack/capm3"
+
+      # --venv: each test runs in a virtual environment with the requirements
+      # ansible-test pins for it.
+      - name: ansible-test sanity
+        run: ansible-test sanity --venv --python 3.12 --color yes
+        working-directory: ${{ runner.temp }}/ansible_collections/carrack/capm3
