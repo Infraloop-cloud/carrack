@@ -108,7 +108,8 @@ shrink_vms() {
 
 memory_summary() {
     [ -s "${LOG_DIR}/memory.txt" ] || return 0
-    sort -t= -k2 -n "${LOG_DIR}/memory.txt" | head -1 | sed 's/^/Lowest available memory (MiB): /'
+    awk 'split($2, field, "=") == 2 && (lowest == "" || field[2] + 0 < lowest) { lowest = field[2] + 0; line = $0 }
+        END { if (line) print "Lowest available memory (MiB): " line }' "${LOG_DIR}/memory.txt"
 }
 
 on_exit() {

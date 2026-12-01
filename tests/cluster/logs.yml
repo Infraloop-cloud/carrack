@@ -12,6 +12,8 @@
     carrack_test_logs:
       network.xml: sudo virsh --connect qemu:///system net-dumpxml {{ carrack_test_net_name }}
       sushy.log: sudo journalctl --no-pager --unit=carrack-sushy
+      libvirt.log: sudo journalctl --no-pager --unit=libvirtd --unit=virtqemud
+      dmesg.txt: sudo dmesg --ctime
       images.log: sudo journalctl --no-pager --unit=carrack-images
       bootstrap-get.txt: >-
         {{ carrack_test_kubectl }} --kubeconfig={{ capm3_bootstrap_kubeconfig }} get nodes,pods
@@ -74,10 +76,11 @@
       ansible.builtin.debug:
         var: carrack_test_disk.stdout_lines
 
-    - name: Collect the VMs' definitions and serial logs
+    - name: Collect the VMs' definitions, serial and QEMU logs
       ansible.builtin.shell: >-
         sudo virsh --connect qemu:///system dumpxml {{ item }} > {{ carrack_test_log_dir }}/{{ item }}.xml 2>&1;
-        sudo cat /var/log/libvirt/qemu/{{ item }}-serial.log > {{ carrack_test_log_dir }}/{{ item }}-serial.log 2>&1
+        sudo cat /var/log/libvirt/qemu/{{ item }}-serial.log > {{ carrack_test_log_dir }}/{{ item }}-serial.log 2>&1;
+        sudo cat /var/log/libvirt/qemu/{{ item }}.log > {{ carrack_test_log_dir }}/{{ item }}-qemu.log 2>&1
       loop: "{{ carrack_test_hosts | map(attribute='name') | list }}"
       failed_when: false
       changed_when: false
