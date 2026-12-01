@@ -1,0 +1,1 @@
+plugins/modules/baremetalhost_wait.py validate-modules:missing-gplv3-license
