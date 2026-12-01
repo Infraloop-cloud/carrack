@@ -6,3 +6,7 @@ capm3_host_boot_mode: UEFI
 # Inspection: registering the host with Ironic, then booting the agent on it
 # to inventory its hardware.
 capm3_host_inspection_timeout: 1800
+
+# Where the BareMetalHosts go: the bootstrap cluster, or the cluster itself
+# after the pivot (the scale role).
+capm3_hosts_kubeconfig: "{{ capm3_bootstrap_kubeconfig }}"

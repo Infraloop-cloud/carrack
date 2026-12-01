@@ -32,6 +32,12 @@ bootstrap cluster can go:
    into the cluster. Waits for the cluster's Ironic to adopt the hosts, as
    they are, without provisioning them again.
 
+After the pivot, `carrack.capm3.scale` adds workers:
+
+8. **scale**: enrolls the workers in `capm3_hosts` that the cluster doesn't
+   have yet (the hosts role again, into the cluster), which its own Ironic
+   inspects, then scales the workers' MachineDeployment to every worker.
+
 ## Requirements
 
 - x86_64 Linux with Docker, usable without sudo.
@@ -111,6 +117,16 @@ they reached `capm3_ironic_ip` before, so give that worker a fixed address.
 Run the pivot when no host is being provisioned. It can be run again, but
 deploy can't once the cluster has moved: from then on, the cluster is
 managed in itself, with kubectl and its own kubeconfig.
+
+To add workers after the pivot, add them to `capm3_hosts` and run:
+
+```bash
+ansible-playbook carrack.capm3.scale -e @cluster.yml
+```
+
+It only adds: a host removed from `capm3_hosts` stays a node. Hosts already
+enrolled are never changed, by scale or by deploy run again, as CAPM3
+manages them once it uses them.
 
 ### Hosts
 

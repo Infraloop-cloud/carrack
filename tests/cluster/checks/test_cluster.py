@@ -3,9 +3,8 @@
 
 import pytest
 
-from conftest import CONFIG, CONTROL_PLANE, WORKERS, condition, curl_pod, get, kubectl, node_params, on_node
+from conftest import CONFIG, CONTROL_PLANE, MANAGEMENT, WORKERS, condition, curl_pod, get, kubectl, node_params, on_node
 
-BOOTSTRAP = CONFIG["bootstrap_kubeconfig"]
 CLUSTER = CONFIG["cluster_kubeconfig"]
 NAMESPACE = f"--namespace={CONFIG['cluster_namespace']}"
 WORKER = WORKERS[0] if WORKERS else CONTROL_PLANE
@@ -13,14 +12,14 @@ WORKER = WORKERS[0] if WORKERS else CONTROL_PLANE
 
 def test_cluster_available():
     """Cluster API reports the cluster available"""
-    cluster = get(BOOTSTRAP, NAMESPACE, f"cluster/{CONFIG['cluster_name']}")
+    cluster = get(MANAGEMENT, NAMESPACE, f"cluster/{CONFIG['cluster_name']}")
     assert condition(cluster, "Available") == "True"
 
 
 @node_params()
 def test_machine_running(node):
     """The node's Machine is running"""
-    machines = get(BOOTSTRAP, NAMESPACE, "machines")["items"]
+    machines = get(MANAGEMENT, NAMESPACE, "machines")["items"]
     phases = {m.get("status", {}).get("nodeRef", {}).get("name"): m["status"].get("phase") for m in machines}
     assert phases.get(node.name) == "Running"
 

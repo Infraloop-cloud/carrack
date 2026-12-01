@@ -28,7 +28,7 @@
     - name: Remove the VMs
       ansible.builtin.command:
         argv: "{{ ['virsh', '--connect', 'qemu:///system'] + item[1] + [item[0].name] }}"
-      loop: "{{ capm3_hosts | product([['destroy'], ['undefine', '--nvram']]) | list }}"
+      loop: "{{ carrack_test_hosts | product([['destroy'], ['undefine', '--nvram']]) | list }}"
       loop_control:
         label: "{{ item[1][0] }} {{ item[0].name }}"
       become: true
@@ -40,7 +40,7 @@
       ansible.builtin.file:
         path: "{{ item[1] | format(item[0].name) }}"
         state: absent
-      loop: "{{ capm3_hosts | product(['/var/lib/libvirt/images/%s.qcow2', '/var/log/libvirt/qemu/%s-serial.log']) | list }}"
+      loop: "{{ carrack_test_hosts | product(['/var/lib/libvirt/images/%s.qcow2', '/var/log/libvirt/qemu/%s-serial.log']) | list }}"
       loop_control:
         label: "{{ item[1] | format(item[0].name) }}"
       become: true

@@ -59,15 +59,36 @@ playbook() {
         -e "carrack_test_nvidia_fs=${DIB_UBUNTU_NVIDIA_KERNEL_NVIDIA_FS}"
 }
 
-# checks <name> <test files...>: one results table per call.
+# checks <stage> <test files...>: one results table per call. The stage
+# (datacenter, deploy, pivot or scale) tells the checks which nodes to
+# expect and where Cluster API runs.
 checks() {
-    local name="$1"
+    local stage="$1"
     shift
-    (cd "${SCRIPT_DIR}/checks" && pytest --junitxml="${LOG_DIR}/checks-${name}.xml" "$@")
+    (cd "${SCRIPT_DIR}/checks" &&
+        CARRACK_TEST_STAGE="${stage}" pytest --junitxml="${LOG_DIR}/checks-${stage}.xml" "$@")
+}
+
+# The runner's available memory and each VM's resident memory, in MiB,
+# every 15 seconds: does everything fit?
+sample_memory() {
+    while true; do
+        echo "$(date +%T) available=$(awk '/^MemAvailable:/ {print int($2 / 1024)}' /proc/meminfo)" \
+            "$(ps -eo rss=,args= | awk '/[q]emu-system/ && match($0, /guest=[^,]+/) {
+                printf "%s=%d ", substr($0, RSTART + 6, RLENGTH - 6), $1 / 1024 }')"
+        sleep 15
+    done >> "${LOG_DIR}/memory.txt"
+}
+
+memory_summary() {
+    [ -s "${LOG_DIR}/memory.txt" ] || return 0
+    sort -t= -k2 -n "${LOG_DIR}/memory.txt" | head -1 | sed 's/^/Lowest available memory (MiB): /'
 }
 
 on_exit() {
     local rc=$?
+    [ -z "${SAMPLER:-}" ] || kill "${SAMPLER}" 2> /dev/null || true
+    memory_summary || true
     playbook "${SCRIPT_DIR}/logs.yml" > "${LOG_DIR}/logs-playbook.log" 2>&1 || true
     if [ "${KEEP:-0}" = 1 ]; then
         echo "KEEP=1: leaving everything running; clean up with $0 --cleanup"
@@ -106,6 +127,9 @@ IMAGE="$(realpath "$1")"
 setup_venv
 # Leftovers from an earlier KEEP=1 or interrupted run.
 playbook "${SCRIPT_DIR}/teardown.yml" > "${LOG_DIR}/teardown-before.log" 2>&1
+: > "${LOG_DIR}/memory.txt"
+sample_memory &
+SAMPLER=$!
 trap on_exit EXIT
 
 echo "=== The emulated datacenter"
@@ -116,10 +140,16 @@ echo "=== carrack.capm3.deploy"
 playbook carrack.capm3.deploy
 
 echo "=== Checks"
-checks cluster test_bootstrap.py test_metal3.py test_cluster.py test_nodes.py
+checks deploy test_bootstrap.py test_metal3.py test_cluster.py test_nodes.py
 
 echo "=== carrack.capm3.pivot"
 playbook carrack.capm3.pivot
 
 echo "=== Checks after the pivot"
 checks pivot test_pivot.py
+
+echo "=== carrack.capm3.scale"
+playbook carrack.capm3.scale -e carrack_test_scale_out=true
+
+echo "=== Checks after scaling out"
+checks scale test_cluster.py test_nodes.py test_pivot.py test_scale.py

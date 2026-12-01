@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # The emulated datacenter: a libvirt provisioning network, a UEFI VM per host
-# in capm3_hosts, sushy-tools as their Redfish BMCs and an HTTP server for the
-# image under test. Also the test's SSH key and the checks' configuration.
+# in carrack_test_hosts, sushy-tools as their Redfish BMCs and an HTTP server
+# for the image under test. Also the test's SSH key and the checks'
+# configuration.
 - name: Set up the emulated datacenter
   hosts: localhost
   connection: local
@@ -56,7 +57,7 @@
         dest: "{{ carrack_test_ssh_config }}"
         mode: "0600"
         content: |
-          Host {{ capm3_hosts | map(attribute='ip') | join(' ') }}
+          Host {{ carrack_test_hosts | map(attribute='ip') | join(' ') }}
             User {{ capm3_ssh_user }}
             IdentityFile {{ carrack_test_ssh_key }}
             IdentitiesOnly yes
@@ -135,7 +136,7 @@
 
     - name: Create the VMs
       ansible.builtin.include_tasks: tasks/vm.yml
-      loop: "{{ capm3_hosts }}"
+      loop: "{{ carrack_test_hosts }}"
       loop_control:
         loop_var: vm
         label: "{{ vm.name }}"

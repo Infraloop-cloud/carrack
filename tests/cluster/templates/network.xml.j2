@@ -13,7 +13,7 @@
   <ip address='{{ carrack_test_host_ip }}' prefix='{{ carrack_test_subnet.split("/")[1] }}'>
     <dhcp>
       <range start='{{ carrack_test_host_ip.rsplit(".", 1)[0] }}.100' end='{{ carrack_test_host_ip.rsplit(".", 1)[0] }}.200'/>
-{% for host in capm3_hosts %}
+{% for host in carrack_test_hosts %}
       <host mac='{{ host.boot_mac }}' name='{{ host.name }}' ip='{{ host.ip }}'/>
 {% endfor %}
     </dhcp>

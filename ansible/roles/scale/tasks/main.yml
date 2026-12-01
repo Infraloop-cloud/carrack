@@ -1,0 +1,112 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# Grows the cluster's workers to the workers in capm3_hosts, after the pivot:
+# the new hosts are enrolled in the cluster, inspected and provisioned by its
+# own Ironic, and join through the workers' MachineDeployment. Only grows:
+# removing a host from capm3_hosts doesn't remove a node.
+- name: Sort the hosts by role
+  ansible.builtin.set_fact:
+    capm3_scale_workers: "{{ capm3_hosts | selectattr('role', 'eq', 'worker') | list }}"
+
+- name: Check the hosts
+  ansible.builtin.assert:
+    that:
+      - capm3_hosts | selectattr('role', 'eq', 'control-plane') | list | length == 1
+      - capm3_scale_workers | length > 0
+    fail_msg: >-
+      capm3_hosts needs its one control-plane host and the workers, the new
+      ones included.
+    quiet: true
+
+- name: Check for the cluster's kubeconfig
+  ansible.builtin.stat:
+    path: "{{ capm3_cluster_kubeconfig }}"
+  register: capm3_scale_kubeconfig
+  failed_when: not capm3_scale_kubeconfig.stat.exists
+
+- name: Look for the cluster in itself
+  kubernetes.core.k8s_info:
+    kubeconfig: "{{ capm3_cluster_kubeconfig }}"
+    api_version: cluster.x-k8s.io/v1beta2
+    kind: Cluster
+    namespace: "{{ capm3_namespace }}"
+    name: "{{ capm3_cluster_name }}"
+  register: capm3_scale_cluster
+  failed_when: capm3_scale_cluster.resources | length == 0
+
+- name: Read the workers' MachineDeployment
+  kubernetes.core.k8s_info:
+    kubeconfig: "{{ capm3_cluster_kubeconfig }}"
+    api_version: cluster.x-k8s.io/v1beta2
+    kind: MachineDeployment
+    namespace: "{{ capm3_namespace }}"
+    name: "{{ capm3_cluster_name }}-workers"
+  register: capm3_scale_md
+
+- name: Check that the workers only grow
+  ansible.builtin.assert:
+    that:
+      - capm3_scale_md.resources | length == 1
+      - capm3_scale_md.resources[0].spec.replicas <= capm3_scale_workers | length
+    fail_msg: >-
+      The cluster has no workers' MachineDeployment (deployed without
+      workers), or more workers than capm3_hosts lists: scaling only adds
+      hosts.
+    quiet: true
+
+- name: Enroll the new hosts in the cluster
+  ansible.builtin.include_role:
+    name: carrack.capm3.hosts
+  vars:
+    capm3_hosts_kubeconfig: "{{ capm3_cluster_kubeconfig }}"
+    capm3_host_inspection_timeout: "{{ capm3_scale_inspection_timeout }}"
+
+- name: Scale the workers' MachineDeployment
+  kubernetes.core.k8s:
+    kubeconfig: "{{ capm3_cluster_kubeconfig }}"
+    definition:
+      apiVersion: cluster.x-k8s.io/v1beta2
+      kind: MachineDeployment
+      metadata:
+        name: "{{ capm3_cluster_name }}-workers"
+        namespace: "{{ capm3_namespace }}"
+      spec:
+        replicas: "{{ capm3_scale_workers | length }}"
+
+- name: Wait for the workers to be provisioned
+  carrack.capm3.baremetalhost_wait:
+    name: "{{ item.name }}"
+    namespace: "{{ capm3_namespace }}"
+    states: [provisioned]
+    timeout: "{{ capm3_scale_provision_timeout }}"
+    abort_command: "{{ capm3_host_wait_abort_command or omit }}"
+    kubeconfig: "{{ capm3_cluster_kubeconfig }}"
+    kubectl: "{{ capm3_kubectl }}"
+  loop: "{{ capm3_scale_workers }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Wait for the Machines
+  ansible.builtin.command:
+    argv:
+      - "{{ capm3_kubectl }}"
+      - --kubeconfig={{ capm3_cluster_kubeconfig }}
+      - --namespace={{ capm3_namespace }}
+      - wait
+      - machine
+      - --selector=cluster.x-k8s.io/cluster-name={{ capm3_cluster_name }}
+      - --for=jsonpath={.status.phase}=Running
+      - --timeout={{ capm3_scale_machine_timeout }}s
+  changed_when: false
+
+- name: Wait for the workers' MachineDeployment
+  ansible.builtin.command:
+    argv:
+      - "{{ capm3_kubectl }}"
+      - --kubeconfig={{ capm3_cluster_kubeconfig }}
+      - --namespace={{ capm3_namespace }}
+      - wait
+      - machinedeployment/{{ capm3_cluster_name }}-workers
+      - --for=jsonpath={.status.availableReplicas}={{ capm3_scale_workers | length }}
+      - --timeout={{ capm3_scale_machine_timeout }}s
+  changed_when: false

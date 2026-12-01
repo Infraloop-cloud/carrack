@@ -24,13 +24,13 @@
 
 - name: Create the namespace
   kubernetes.core.k8s:
-    kubeconfig: "{{ capm3_bootstrap_kubeconfig }}"
+    kubeconfig: "{{ capm3_hosts_kubeconfig }}"
     kind: Namespace
     name: "{{ capm3_namespace }}"
 
 - name: Create the BMC credentials
   kubernetes.core.k8s:
-    kubeconfig: "{{ capm3_bootstrap_kubeconfig }}"
+    kubeconfig: "{{ capm3_hosts_kubeconfig }}"
     definition:
       apiVersion: v1
       kind: Secret
@@ -46,12 +46,22 @@
     label: "{{ item.name }}"
   no_log: true
 
+# Hosts already enrolled are left alone: CAPM3 owns their spec once it uses
+# them (applying the template again would switch a provisioned host off).
+- name: Read the enrolled hosts
+  kubernetes.core.k8s_info:
+    kubeconfig: "{{ capm3_hosts_kubeconfig }}"
+    api_version: metal3.io/v1alpha1
+    kind: BareMetalHost
+    namespace: "{{ capm3_namespace }}"
+  register: capm3_hosts_enrolled
+
 # BMO's webhook may take a moment to answer after it is available.
 - name: Enroll the hosts
   kubernetes.core.k8s:
-    kubeconfig: "{{ capm3_bootstrap_kubeconfig }}"
+    kubeconfig: "{{ capm3_hosts_kubeconfig }}"
     definition: "{{ lookup('ansible.builtin.template', 'baremetalhost.yaml.j2') | from_yaml }}"
-  loop: "{{ capm3_hosts }}"
+  loop: "{{ capm3_hosts | rejectattr('name', 'in', capm3_hosts_enrolled.resources | map(attribute='metadata.name') | list) | list }}"
   loop_control:
     label: "{{ item.name }}"
   register: capm3_bmh
@@ -68,7 +78,7 @@
     states: [available, provisioned]
     timeout: "{{ capm3_host_inspection_timeout }}"
     abort_command: "{{ capm3_host_wait_abort_command or omit }}"
-    kubeconfig: "{{ capm3_bootstrap_kubeconfig }}"
+    kubeconfig: "{{ capm3_hosts_kubeconfig }}"
     kubectl: "{{ capm3_kubectl }}"
   loop: "{{ capm3_hosts }}"
   loop_control:

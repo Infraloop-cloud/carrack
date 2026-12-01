@@ -11,12 +11,18 @@
 #  - QEMU paused the VM after a failed disk write, for example when the
 #    runner runs out of space for the growing qcow2. libvirt also reports
 #    every VM as "paused (starting up)" while it starts; that doesn't count.
+#  - The runner ran out of memory and the kernel killed a VM.
 set -uo pipefail
 
 host="${CAPM3_HOST:?}"
 
 if failure="$(sudo grep -m1 -o 'Command failed: .*' "/var/log/libvirt/qemu/${host}-serial.log" 2> /dev/null)"; then
     echo "agent: ${failure:0:500}"
+    exit 0
+fi
+
+if oom="$(sudo dmesg 2> /dev/null | grep -m1 -E 'Out of memory: Killed process [0-9]+ \(qemu')"; then
+    echo "runner out of memory: ${oom}"
     exit 0
 fi
 
