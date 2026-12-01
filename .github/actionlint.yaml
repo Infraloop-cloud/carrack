@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# actionlint's settings (.github/workflows/lint.yaml).
+self-hosted-runner:
+  # GitHub-hosted, but newer than actionlint 1.7.12's list of runner labels.
+  # Drop it once actionlint knows the label.
+  labels:
+    - ubuntu-26.04

@@ -20,7 +20,7 @@ concurrency:
 
 jobs:
   lint:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
       contents: read
@@ -95,7 +95,7 @@ jobs:
   # and Ansible's own collections are held to (module documentation and
   # arguments, imports, compile, shebangs and more).
   ansible-test:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 20
     permissions:
       contents: read
@@ -122,5 +122,5 @@ jobs:
       # --venv: each test runs in a virtual environment with the requirements
       # ansible-test pins for it.
       - name: ansible-test sanity
-        run: ansible-test sanity --venv --python 3.12 --color yes
+        run: ansible-test sanity --venv --python 3.14 --color yes
         working-directory: ${{ runner.temp }}/ansible_collections/carrack/capm3
