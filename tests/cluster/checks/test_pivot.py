@@ -7,12 +7,15 @@ import urllib.request
 
 import pytest
 
-from conftest import CONFIG, condition, get, http_get, kubectl, node_params
+from conftest import CONFIG, STAGE, condition, get, http_get, kubectl, node_params
 
 BOOTSTRAP = CONFIG["bootstrap_kubeconfig"]
 CLUSTER = CONFIG["cluster_kubeconfig"]
 NAMESPACE = f"--namespace={CONFIG['cluster_namespace']}"
 BMO_NAMESPACE = "--namespace=baremetal-operator-system"
+# Right after the pivot only: carrack.capm3.destroy deletes the bootstrap
+# cluster next.
+BOOTSTRAP_LEFT = pytest.mark.skipif(STAGE != "pivot", reason="the bootstrap cluster is deleted")
 
 
 @pytest.fixture(scope="module")
@@ -113,6 +116,7 @@ def test_machine_running(node):
     assert phases.get(node.name) == "Running"
 
 
+@BOOTSTRAP_LEFT
 def test_bootstrap_emptied():
     """Nothing of the cluster is left in the bootstrap cluster"""
     left = get(BOOTSTRAP, NAMESPACE, "clusters,machines,baremetalhosts,secrets")["items"]
@@ -122,6 +126,7 @@ def test_bootstrap_emptied():
     assert not left, [f"{item['kind']}/{item['metadata']['name']}" for item in left]
 
 
+@BOOTSTRAP_LEFT
 def test_bootstrap_ironic_deleted():
     """The bootstrap cluster's Ironic is gone"""
     assert not get(BOOTSTRAP, BMO_NAMESPACE, "ironic")["items"]

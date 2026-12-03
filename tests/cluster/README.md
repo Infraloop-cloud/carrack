@@ -17,7 +17,7 @@ tests/cluster/run.sh images/output/ubuntu-24.04-nvidia-1-36.qcow2
    and `kubernetes.core`.
 2. **Emulated datacenter** ([`datacenter.yml`](datacenter.yml)): a libvirt
    provisioning network, a UEFI VM for each host in [`vars.yml`](vars.yml) (a
-   control-plane node and two workers, one of them kept for step 8),
+   control-plane node and two workers, one of them kept for step 10),
    sushy-tools as their Redfish BMCs, an HTTP server for the image and an SSH
    key for the checks.
 3. **Checks** of the datacenter, before Metal3 takes over the VMs.
@@ -33,19 +33,22 @@ tests/cluster/run.sh images/output/ubuntu-24.04-nvidia-1-36.qcow2
 7. **Checks** that the cluster manages itself: its providers, Ironic and BMO,
    the hosts adopted by its Ironic, and nothing left in the bootstrap
    cluster.
-8. Shrinks the VMs through their memory balloons to what each guest uses,
+8. **`carrack.capm3.destroy`** deletes the bootstrap cluster, and **checks**
+   that it is gone while the cluster stays available.
+9. Shrinks the VMs through their memory balloons to what each guest uses,
    plus headroom (`shrink.txt` in the logs): a host only needs its full 6 GiB
    while the Ironic agent holds the image in RAM.
-9. **`carrack.capm3.scale`**, with the third VM added to the hosts: the
-   cluster enrolls it, and its own Ironic inspects and provisions it as a
-   second worker. Then shrinks the new worker too.
-10. **Checks** of the cluster again, with all three nodes, and of the scaled
+10. **`carrack.capm3.scale`**, with the third VM added to the hosts: the
+    cluster enrolls it, and its own Ironic inspects and provisions it as a
+    second worker. Then shrinks the new worker too.
+11. **Checks** of the cluster again, with all three nodes, and of the scaled
     workers.
-11. Collects logs into `tests/cluster/logs/` ([`logs.yml`](logs.yml)) and tears
+12. Collects logs into `tests/cluster/logs/` ([`logs.yml`](logs.yml)) and tears
     everything down ([`teardown.yml`](teardown.yml)), whatever the outcome.
     `memory.txt` samples the runner's available memory and each VM's, as
-    three 6 GiB VMs and kind only fit the 16 GB runner because the VMs don't
-    use all of theirs, and are shrunk once provisioned.
+    three 6 GiB VMs only fit the 16 GB runner because the VMs don't use all
+    of theirs, are shrunk once provisioned, and kind is gone before the
+    third one starts.
 
 Each check's docstring is its line in the results table, which also goes to
 the GitHub job summary; the JUnit reports are in the logs.

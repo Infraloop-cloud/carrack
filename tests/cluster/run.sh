@@ -175,6 +175,12 @@ playbook carrack.capm3.pivot
 echo "=== Checks after the pivot"
 checks pivot test_pivot.py
 
+echo "=== carrack.capm3.destroy"
+playbook carrack.capm3.destroy
+
+echo "=== Checks after deleting the bootstrap cluster"
+checks destroy test_destroy.py
+
 echo "=== Shrinking the VMs"
 shrink_vms
 
