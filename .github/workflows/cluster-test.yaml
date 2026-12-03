@@ -42,9 +42,13 @@ permissions: {}
 
 jobs:
   cluster:
-    # Not ubuntu-26.04 yet: its QEMU (10.2.1) intermittently segfaults while a
-    # VM boots from the BMC's virtual media.
-    runs-on: ubuntu-24.04
+    # Debug only: QEMU 10.2.1 segfaults on ubuntu-26.04; three runs at once
+    # to catch a crash with a core dump.
+    runs-on: ubuntu-26.04
+    strategy:
+      fail-fast: false
+      matrix:
+        attempt: [1, 2, 3]
     timeout-minutes: 75
     permissions:
       contents: read
@@ -62,6 +66,16 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libvirt-daemon-system qemu-system-x86 qemu-utils ovmf \
             virtinst python3-libvirt python3-venv
+
+      # Debug only: core dumps of crashing QEMU processes, without guest RAM.
+      - name: Enable core dumps
+        run: |
+          sudo apt-get install -y systemd-coredump gdb
+          sudo systemctl disable --now apport.service || true
+          sudo sysctl -p /usr/lib/sysctl.d/50-coredump.conf
+          sysctl kernel.core_pattern
+          printf 'max_core = "unlimited"\ndump_guest_core = 0\n' | sudo tee -a /etc/libvirt/qemu.conf
+          sudo systemctl restart virtqemud.service || sudo systemctl restart libvirtd.service
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: ${{ inputs.image-artifact != '' }}
@@ -93,10 +107,25 @@ jobs:
           # clusterctl reads provider releases from the GitHub API.
           GITHUB_TOKEN: ${{ github.token }}
 
+      - name: Collect core dumps
+        if: ${{ always() }}
+        run: |
+          mkdir -p tests/cluster/logs
+          {
+            sudo coredumpctl --no-pager list || true
+            for pid in $(sudo coredumpctl --no-pager --no-legend list | awk '{print $5}'); do
+              echo "=== ${pid}"
+              sudo coredumpctl --no-pager info "${pid}"
+              sudo env DEBUGINFOD_URLS=https://debuginfod.ubuntu.com coredumpctl --no-pager debug "${pid}" \
+                --debugger-arguments='-batch -iex "set debuginfod enabled on" -ex "info sharedlibrary" -ex "thread apply all bt full"'
+            done
+          } > tests/cluster/logs/coredump.txt 2>&1
+          grep -c '^=== ' tests/cluster/logs/coredump.txt || true
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ always() }}
         with:
-          name: cluster-test-logs-${{ github.run_id }}-${{ github.run_attempt }}
+          name: cluster-test-logs-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.attempt }}
           path: tests/cluster/logs/
           if-no-files-found: warn
           retention-days: 7
