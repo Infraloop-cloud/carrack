@@ -42,7 +42,12 @@
           - --cpu=host-passthrough
           - --osinfo=ubuntu24.04
           - --boot=loader=/usr/share/OVMF/OVMF_CODE_4M.fd,loader.readonly=yes,loader.type=pflash,nvram.template=/usr/share/OVMF/OVMF_VARS_4M.fd
-          - --disk=path=/var/lib/libvirt/images/{{ vm.name }}.qcow2,format=qcow2,bus=virtio
+          # A SCSI disk makes sushy-tools put its virtual media CD-ROM on
+          # virtio-scsi as well, not on q35's SATA (AHCI): QEMU 10.2.1
+          # segfaults in ahci_pio_transfer() on a CD-ROM boot.
+          # The disk is then /dev/sda, BMO's default root device hint.
+          - --controller=type=scsi,model=virtio-scsi
+          - --disk=path=/var/lib/libvirt/images/{{ vm.name }}.qcow2,format=qcow2,bus=scsi
           - --network=network={{ carrack_test_net_name }},mac={{ vm.boot_mac }},model=virtio
           - --serial=file,path=/var/log/libvirt/qemu/{{ vm.name }}-serial.log
           - --graphics=none

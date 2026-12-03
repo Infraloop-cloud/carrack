@@ -86,9 +86,6 @@ carrack_test_hosts:
   - name: carrack-cp-0
     role: control-plane
     boot_mac: 52:54:00:ca:7a:20
-    # The disk is virtio; BMO's default hint is /dev/sda.
-    root_device_hints:
-      deviceName: /dev/vda
     bmc:
       address: redfish-virtualmedia+{{ carrack_test_redfish }}/Systems/2b1f6c3e-0a7d-4c55-9e1a-ca7a00000020
       # sushy-tools has no authentication, but BMO requires credentials.
@@ -102,8 +99,6 @@ carrack_test_hosts:
   - name: carrack-worker-0
     role: worker
     boot_mac: 52:54:00:ca:7a:21
-    root_device_hints:
-      deviceName: /dev/vda
     bmc:
       address: redfish-virtualmedia+{{ carrack_test_redfish }}/Systems/2b1f6c3e-0a7d-4c55-9e1a-ca7a00000021
       username: admin
@@ -116,8 +111,6 @@ carrack_test_hosts:
   - name: carrack-worker-1
     role: worker
     boot_mac: 52:54:00:ca:7a:22
-    root_device_hints:
-      deviceName: /dev/vda
     bmc:
       address: redfish-virtualmedia+{{ carrack_test_redfish }}/Systems/2b1f6c3e-0a7d-4c55-9e1a-ca7a00000022
       username: admin
