@@ -42,6 +42,8 @@ permissions: {}
 
 jobs:
   cluster:
+    # Not ubuntu-26.04 yet: its QEMU (10.2.1) intermittently segfaults while a
+    # VM boots from the BMC's virtual media.
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     permissions:

@@ -24,7 +24,7 @@ concurrency:
 
 jobs:
   build:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 90
     permissions:
       contents: read
@@ -43,6 +43,18 @@ jobs:
         with:
           enable-cache: true
           cache-dependency-glob: images/uv.lock
+
+      # Ubuntu 26.04's default sudo is sudo-rs, which ignores -E:
+      # diskimage-builder's package-installs runs "sudo -E" and loses
+      # DISTRO_NAME. The original sudo (sudo.ws) keeps the environment.
+      - name: Switch to the original sudo
+        run: |
+          if [ ! -x /usr/bin/sudo.ws ]; then
+            sudo apt-get update
+            sudo apt-get install -y sudo
+          fi
+          sudo update-alternatives --set sudo /usr/bin/sudo.ws
+          sudo --version | head -1
 
       - name: Install build host packages
         run: |
@@ -92,7 +104,7 @@ jobs:
   # Publishes to a single rolling release, "latest-images": one qcow2 per
   # Kubernetes minor version, overwritten by every build from main.
   publish:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     needs: build
     if: ${{ github.ref == 'refs/heads/main' }}
     permissions:
