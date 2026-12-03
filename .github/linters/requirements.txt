@@ -4,7 +4,8 @@
 # Wheels are for CPython 3.14 on x86_64 Linux (the ubuntu-26.04 runner).
 #
 # Top-level requirements: yamllint==1.38.0 ansible-lint==26.11.0
-# ansible-core==2.22.0 (the cluster test's too, tests/cluster/requirements.txt).
+# ansible-core==2.22.0 (newer than the cluster test's, which runs on
+# ubuntu-24.04's Python 3.12).
 ansible-compat==26.11.1 \
     --hash=sha256:ed9717fde1705a58678c1503e46316a36f7392229c2444d2b2f1b6de12be9f25
 ansible-core==2.22.0 \

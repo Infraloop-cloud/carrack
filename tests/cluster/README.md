@@ -55,7 +55,7 @@ the GitHub job summary; the JUnit reports are in the logs.
 x86_64 Linux with KVM, libvirt (`qemu:///system`), virt-install, OVMF,
 python3-libvirt, python3-venv, docker usable without sudo, systemd and
 passwordless sudo. The workflow installs the packages on GitHub's
-ubuntu-26.04 runner.
+ubuntu-24.04 runner.
 
 `KEEP=1` leaves everything running after the test; `run.sh --cleanup` removes
 it. `KUBERNETES_VERSION` (default: `images/kubernetes-version`) and
