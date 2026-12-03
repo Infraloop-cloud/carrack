@@ -19,7 +19,7 @@ import pytest
 import testinfra
 
 CONFIG = json.loads(Path(os.environ["CARRACK_TEST_CONFIG"]).read_text())
-# run.sh's stage: datacenter, deploy, pivot or scale. The scale_out hosts are
+# run.sh's stage: datacenter, deploy, pivot, destroy or scale. The scale_out hosts are
 # nodes once the cluster has scaled out, and VMs from the start.
 STAGE = os.environ.get("CARRACK_TEST_STAGE", "deploy")
 NODES = [SimpleNamespace(**node) for node in CONFIG["nodes"]
